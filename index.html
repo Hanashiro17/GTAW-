@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>GTA Mini City — iOS v0.3</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:Inter,system-ui,"Microsoft YaHei",sans-serif;color:#fff;touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  canvas{display:block}
+  #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 4px #000}
+  .panel{background:rgba(9,15,20,.78);border:1px solid rgba(255,255,255,.17);border-radius:10px;padding:10px 13px;backdrop-filter:blur(8px)}
+  #brand{position:absolute;left:14px;top:calc(10px + env(safe-area-inset-top));font-weight:900;letter-spacing:1.5px;font-size:13px}
+  #stats{position:absolute;right:14px;top:calc(10px + env(safe-area-inset-top));text-align:right;min-width:140px;font-size:12px;line-height:1.7}
+  #help{display:none}
+  #prompt{position:absolute;left:50%;bottom:38%;transform:translateX(-50%);font-weight:700;font-size:13px;display:none;white-space:nowrap}
+  #crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:20px;opacity:.7;display:none}
+  #toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-size:13px;opacity:0;transition:opacity .2s;white-space:nowrap}
+  #dialog{position:absolute;left:50%;bottom:32%;transform:translateX(-50%);width:min(430px,86vw);display:none;text-align:center;pointer-events:auto}
+  #dialog button{margin:5px 4px 0;background:#d5a34a;color:#17130c;border:0;padding:9px 14px;border-radius:8px;font-weight:800;cursor:pointer;font-size:13px}
+  #start{position:fixed;inset:0;background:linear-gradient(120deg,rgba(9,17,24,.94),rgba(17,31,38,.91));display:grid;place-items:center;z-index:5;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  #start .card{width:min(560px,90vw);padding:24px;border:1px solid #ffffff2c;border-radius:18px;background:#101a21;box-shadow:0 20px 80px #0009}
+  #start h1{font-size:clamp(26px,7vw,44px);margin:0 0 4px;letter-spacing:2px}
+  #start .sub{color:#d9ad60;letter-spacing:3px;font-size:10px;font-weight:900}
+  #start p{color:#c5d0d5;line-height:1.6;font-size:13px}
+  #start button{background:#d5a34a;color:#17130c;border:0;padding:13px 22px;border-radius:9px;font-weight:900;font-size:15px;cursor:pointer;width:100%}
+  #start .tiny{font-size:10px;color:#82929b}
+  #minimap{position:absolute;right:14px;top:calc(96px + env(safe-area-inset-top));width:110px;height:110px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(8,14,18,.75);overflow:hidden}
+  #minimap canvas{width:100%;height:100%}
+  #mission{position:absolute;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);font-size:11px;text-align:center;display:none;max-width:52vw}
+  #crosshair{display:none}
+
+  /* 触屏控制层 */
+  #touch{position:fixed;inset:0;pointer-events:none;z-index:3;display:none}
+  #stick{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(18px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:rgba(20,32,40,.45);border:1px solid #fff3;pointer-events:auto}
+  #stickKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#d5a34acc;border:1px solid #fff6;box-shadow:0 2px 10px #0008}
+  #btns{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,64px);grid-auto-rows:64px;gap:10px;pointer-events:none}
+  .tbtn{pointer-events:auto;border:1px solid #fff5;background:#15232dcc;color:#fff;border-radius:50%;width:64px;height:64px;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;backdrop-filter:blur(4px)}
+  .tbtn:active{background:#d5a34acc;color:#17130c}
+  #bFire{background:#a94335cc;border-color:#ff8a7a88;font-size:15px;grid-column:2;grid-row:1}
+  #bInteract{grid-column:1;grid-row:1}
+  #bRun{grid-column:1;grid-row:2}
+  #bReload{grid-column:2;grid-row:2}
+  #bWeapon{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(160px + env(safe-area-inset-bottom));pointer-events:auto;width:52px;height:52px}
+  #bBrake{position:absolute;right:calc(160px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));pointer-events:auto;width:52px;height:52px;display:none}
+  @media(min-width:820px){#touch{display:none!important}}
+</style>
+</head>
+<body>
+<div id="start"><div class="card">
+  <div class="sub">A TINY OPEN-WORLD EXPERIMENT · v0.3 iOS</div>
+  <h1>GTA <span style="color:#d5a34a">MINI CITY</span></h1>
+  <p>迷你 3D 城市：便利店、餐馆、洗车店，三辆载具，一位黑发马尾主角，以及会追捕、会开枪的警察。</p>
+  <p><b>触屏操作：</b>左摇杆移动 · 右半屏拖动转视角 · 开火/互动/跑/换弹按钮 · 切枪按钮</p>
+  <p><b>键鼠操作：</b>WASD · 鼠标 · E · Shift · 空格刹车 · 左键 · R · 1/2/3</p>
+  <button id="play">进入城市</button>
+  <p class="tiny">v0.3 · 建议横屏 · 桌面端自动切换键鼠模式</p>
+</div></div>
+<div id="hud">
+  <div id="brand" class="panel">GTA <span style="color:#e3b45e">MINI CITY</span> <span style="font-size:10px;color:#91a0a8">/ v0.3</span></div>
+  <div id="stats" class="panel">现金：$<span id="cash">250</span><br>通缉：<span id="stars">☆☆☆☆☆</span><br>载具：<span id="vehicle">步行</span><br>武器：<span id="weapon">M4</span> <span id="ammo" style="color:#9fb0b8">30/30</span></div>
+  <div id="minimap"><canvas id="mmc" width="110" height="110"></canvas></div>
+  <div id="mission" class="panel"></div>
+  <div id="prompt" class="panel"></div><div id="crosshair">+</div><div id="toast" class="panel"></div>
+  <div id="dialog" class="panel"><div id="dialogText"></div><button id="dialogAction">继续</button><button id="dialogRob" style="display:none;background:#a94335;color:#fff">抢劫收银台</button><button id="dialogClose">关闭</button></div>
+</div>
+<div id="touch">
+  <div id="stick"><div id="stickKnob"></div></div>
+  <div id="btns">
+    <button id="bInteract" class="tbtn">E</button>
+    <button id="bFire" class="tbtn">开火</button>
+    <button id="bRun" class="tbtn">跑</button>
+    <button id="bReload" class="tbtn">换弹</button>
+  </div>
+  <button id="bWeapon" class="tbtn">切枪</button>
+  <button id="bBrake" class="tbtn">刹车</button>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+/* ============ 基础场景 ============ */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9ab3bf);
+scene.fog = new THREE.Fog(0x9ab3bf, 55, 160);
+const camera = new THREE.PerspectiveCamera(65, innerWidth/innerHeight, .1, 240);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.05; document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdceeff,0x64705a,2.0));
+const sun=new THREE.DirectionalLight(0xffe2b4,2.2); sun.position.set(-30,55,25); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-80;sun.shadow.camera.right=80;sun.shadow.camera.top=80;sun.shadow.camera.bottom=-80;scene.add(sun);
+
+/* ============ 材质与几何工具 ============ */
+const mat=(c,r=.85,extra={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:r},extra));
+const M={
+  grass:mat(0x61775b), road:mat(0x343b40), line:mat(0xd6d1b9), concrete:mat(0x858987),
+  white:mat(0xe5dfd0), cream:mat(0xd8c6a5), red:mat(0x9c4938), blue:mat(0x526f7b),
+  dark:mat(0x20272b), glass:new THREE.MeshStandardMaterial({color:0x6e9ba5,roughness:.22,metalness:.15,transparent:true,opacity:.68}),
+  skin:mat(0xd9a27e), hair:mat(0x171719), black:mat(0x111418), gold:mat(0xd2a34d),
+  green:mat(0x4d7652), police:mat(0x263b58)
+};
+const boxGeo=new THREE.BoxGeometry(1,1,1);
+function cube(parent,x,y,z,sx,sy,sz,material,cast=true){
+  const o=new THREE.Mesh(boxGeo,material);
+  o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=cast;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function cyl(parent,x,y,z,rt,rb,h,material,seg=12){
+  const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),material);
+  o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;
+}
+function ground(x,z,sx,sz,material){return cube(scene,x,-.18,z,sx,.3,sz,material,false)}
+
+/* ============ 城市 ============ */
+ground(0,0,180,180,M.grass);
+ground(0,0,150,18,M.road); ground(0,0,18,150,M.road);
+for(let i=-65;i<=65;i+=10){cube(scene,i,.005,0,4,.025,.18,M.line,false);cube(scene,0,.006,i,.18,.025,4,M.line,false)}
+ground(-25,0,28,42,M.concrete); ground(27,0,30,42,M.concrete); ground(0,-25,42,24,M.concrete);
+
+const colliders=[];
+function addCollider(x,z,w,d,h=6){colliders.push({x,z,w,d,h})}
+
+function building(x,z,w,d,h,color,sign,accent=0xd2a34d){
+  const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+  cube(g,0,h/2,0,w,h,d,mat(color));cube(g,0,h+.25,0,w+.5,.5,d+.5,mat(0x343b3d));
+  for(let xx=-w*.32;xx<=w*.33;xx+=w*.32){
+    cube(g,xx,h*.48,-d/2-.012,w*.19,h*.35,.06,M.glass,false);
+    cube(g,xx,h*.48,-d/2-.05,w*.21,.09,.09,mat(accent),false);
+  }
+  cube(g,0,1.2,-d/2-.08,w*.22,2.4,.14,mat(0x4a3328));
+  cube(g,0,h-.75,-d/2-.12,w*.82,.55,.16,mat(accent),false);
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#24292b';ctx.fillRect(0,0,512,128);
+  ctx.fillStyle='#f4dfb2';ctx.font='bold 56px Arial';ctx.textAlign='center';ctx.fillText(sign,256,83);
+  const tex=new THREE.CanvasTexture(canvas);
+  const sm=new THREE.Mesh(new THREE.PlaneGeometry(w*.78,.48),new THREE.MeshBasicMaterial({map:tex}));
+  sm.position.set(0,h-.75,-d/2-.215);g.add(sm);
+  addCollider(x,z,w,d,h);
+  return g;
+}
+building(-25,-25,20,16,8,0xb7a184,'PUMP & MART',0xd69a42);
+building(27,-25,19,15,7,0x9c7860,'MILLER DINER',0xb94e38);
+building(27,27,20,15,7,0x71858a,'WASH BAY',0x4d9baf);
+
+cube(scene,-25,5,-9,23,.6,9,mat(0xe4dfd2));
+for(let x of [-32,-25,-18]){
+  cube(scene,x,2.1,-9,.35,4,.35,mat(0x44494a));
+  cube(scene,x,1,-9,1.1,1.6,.8,mat(0xc94d37));
+  cube(scene,x,1.9,-9,.7,.35,.55,mat(0xeee5d2));
+  addCollider(x,-9,1.2,1,3);
+}
+for(let x of [-33,-27,-21,-15]) cyl(scene,x,.7,-15,.45,.45,1.4,mat(0x343b3d),8);
+for(let x of [20,34]) cube(scene,x,2,27,.35,4,10,mat(0x4b626a));
+cube(scene,27,4,27,14,.3,.4,mat(0x4b626a));
+for(let x=-60;x<=60;x+=20){
+  for(let z of [-12,12]){
+    cyl(scene,x,3.5,z,.09,.13,7,mat(0x30383b));
+    cube(scene,x,7,z-1,.8,.15,.35,mat(0xd7cda9));
+    addCollider(x,z,.4,.4,7);
+  }
+}
+for(let i=0;i<24;i++){
+  let x=(Math.random()-.5)*130,z=(Math.random()-.5)*130;
+  if(Math.abs(x)<45&&Math.abs(z)<45)continue;
+  let h=2+Math.random()*3;
+  cyl(scene,x,h/2,z,.15,.25,h,mat(0x574638),7);
+  cyl(scene,x,h+1,z,1.7,.7,2.5,mat([0x456344,0x526e48,0x617b4e][i%3]),7);
+  addCollider(x,z,.5,.5,h+2);
+}
+
+/* ============ 主角 ============ */
+const player=new THREE.Group();scene.add(player);
+const skinMat=M.skin, hairMat=M.hair, topMat=mat(0x1b1e24), pantsMat=mat(0x22252c), shoeMat=mat(0x0e1013);
+const eyeMat=mat(0x0a0a0a);
+
+const HIP_Y=0.92, TORSO_H=0.52;
+const hips=new THREE.Group(); hips.position.set(0,HIP_Y,0); player.add(hips);
+const pelvis=new THREE.Mesh(new THREE.CapsuleGeometry(0.17,0.12,6,10),pantsMat); pelvis.position.y=-0.02; pelvis.castShadow=true; hips.add(pelvis);
+
+const torso=new THREE.Group(); torso.position.y=TORSO_H*0.5+0.06; hips.add(torso);
+const chest=new THREE.Mesh(new THREE.CapsuleGeometry(0.19,0.30,8,12),topMat); chest.position.y=0.08; chest.castShadow=true; torso.add(chest);
+torso.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,0.06,12),mat(0x3a2c1e)),{position:new THREE.Vector3(0,-0.16,0)}));
+
+const neck=new THREE.Group(); neck.position.y=0.24; torso.add(neck);
+const neckMesh=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.07,0.10,10),skinMat); neckMesh.position.y=0.02; neck.add(neckMesh);
+
+const headGroup=new THREE.Group(); headGroup.position.y=0.14; neck.add(headGroup);
+const headMesh=new THREE.Mesh(new THREE.SphereGeometry(0.145,16,14),skinMat);
+headMesh.scale.set(1,1.12,0.95); headMesh.castShadow=true; headGroup.add(headMesh);
+const hairBack=new THREE.Mesh(new THREE.SphereGeometry(0.152,16,12,0,Math.PI*2,0,Math.PI*0.62),hairMat);
+hairBack.position.set(0,0.012,0.012); hairBack.rotation.x=Math.PI*0.06; headGroup.add(hairBack);
+const eyeGeo=new THREE.SphereGeometry(0.018,8,6);
+for(const sx of [-0.055,0.055]){const eye=new THREE.Mesh(eyeGeo,eyeMat);eye.position.set(sx,0.015,-0.128);eye.scale.set(1,1.2,0.5);headGroup.add(eye);}
+const mouth=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.008,0.01),mat(0x9c5a4a)); mouth.position.set(0,-0.055,-0.135); headGroup.add(mouth);
+
+const ponyRoot=new THREE.Group(); ponyRoot.position.set(0,0.06,0.13); headGroup.add(ponyRoot);
+let ponyParent=ponyRoot; const ponySegs=[];
+for(let i=0;i<3;i++){
+  const seg=new THREE.Group(); seg.position.y=i===0?0:-0.11;
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(0.055-i*0.012,0.06-i*0.012,0.13,8),hairMat);
+  m.position.y=-0.065; m.castShadow=true; seg.add(m); ponyParent.add(seg); ponySegs.push(seg); ponyParent=seg;
+}
+ponyRoot.rotation.x=0.55;
+const tie=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.035,10),M.gold); tie.position.y=0.02; ponyRoot.add(tie);
+
+function makeArm(side){
+  const s=side;
+  const shoulder=new THREE.Group(); shoulder.position.set(0.215*s,0.20,0); torso.add(shoulder);
+  shoulder.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(0.085,10,8),topMat),{castShadow:true}));
+  const upper=new THREE.Group(); shoulder.add(upper);
+  const upperMesh=new THREE.Mesh(new THREE.CapsuleGeometry(0.055,0.20,6,10),skinMat); upperMesh.position.y=-0.15; upperMesh.castShadow=true; upper.add(upperMesh);
+  const elbow=new THREE.Group(); elbow.position.y=-0.30; upper.add(elbow);
+  const foreMesh=new THREE.Mesh(new THREE.CapsuleGeometry(0.05,0.18,6,10),skinMat); foreMesh.position.y=-0.13; foreMesh.castShadow=true; elbow.add(foreMesh);
+  const hand=new THREE.Mesh(new THREE.SphereGeometry(0.058,8,6),skinMat); hand.position.y=-0.25; hand.scale.set(1,0.85,0.9); elbow.add(hand);
+  return {shoulder,upper,elbow,hand,side:s};
+}
+const armL=makeArm(-1), armR=makeArm(1);
+
+function makeLeg(side){
+  const s=side;
+  const hip=new THREE.Group(); hip.position.set(0.10*s,-0.06,0); hips.add(hip);
+  const thighMesh=new THREE.Mesh(new THREE.CapsuleGeometry(0.075,0.22,6,10),pantsMat); thighMesh.position.y=-0.18; thighMesh.castShadow=true; hip.add(thighMesh);
+  const knee=new THREE.Group(); knee.position.y=-0.36; hip.add(knee);
+  const shinMesh=new THREE.Mesh(new THREE.CapsuleGeometry(0.062,0.22,6,10),pantsMat); shinMesh.position.y=-0.15; shinMesh.castShadow=true; knee.add(shinMesh);
+  const foot=new THREE.Mesh(new THREE.BoxGeometry(0.11,0.07,0.22),shoeMat); foot.position.set(0,-0.28,-0.05); foot.castShadow=true; knee.add(foot);
+  return {hip,knee,foot,side:s};
+}
+const legL=makeLeg(-1), legR=makeLeg(1);
+
+const gun=new THREE.Group();
+gun.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.05,0.07,0.34),mat(0x25282a)),{position:new THREE.Vector3(0,0,-0.18)}));
+gun.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.045,0.14,0.06),mat(0x1a1c1e)),{position:new THREE.Vector3(0,-0.06,0.02)}));
+gun.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.04,0.12,0.05),mat(0x202326)),{position:new THREE.Vector3(0,-0.08,-0.10)}));
+gun.position.set(0,-0.25,-0.02); gun.rotation.x=Math.PI*0.5; armR.elbow.add(gun); gun.visible=false;
+
+function setGunPose(on){
+  gun.visible=on;
+  if(on){armR.shoulder.rotation.x=-1.15;armR.elbow.rotation.x=-0.35;armL.shoulder.rotation.x=-1.05;armL.elbow.rotation.x=-0.55;}
+  else{armR.shoulder.rotation.x=0;armR.elbow.rotation.x=0;armL.shoulder.rotation.x=0;armL.elbow.rotation.x=0;}
+}
+
+/* ============ 武器 ============ */
+const weapons=[
+  {name:'M4',damage:1,range:45,rate:0.11,mag:30,auto:true},
+  {name:'沙鹰',damage:3,range:32,rate:0.42,mag:7,auto:false},
+  {name:'UZI',damage:1,range:26,rate:0.07,mag:25,auto:true}
+];
+let weapon=0;
+const ammo=weapons.map(w=>w.mag);
+let lastShot=0;
+
+/* ============ 载具 ============ */
+function makeCar(x,z,color,type){
+  const g=new THREE.Group();scene.add(g);g.position.set(x,0,z);
+  cube(g,0,.65,0,type==='SUV'?2.2:2,.65,type==='bike'?.85:4.1,mat(color));
+  if(type!=='bike'){
+    cube(g,0,1.18,-.25,type==='SUV'?1.75:1.55,.72,2.05,M.glass);
+    cube(g,0,.34,1.6,1.8,.24,.5,mat(0x222629));
+    for(let xx of [-1,1])for(let zz of [-1.25,1.25]){
+      const w=cyl(g,xx,.38,zz,.38,.38,.22,mat(0x161819),12);w.rotation.z=Math.PI/2;
+    }
+    cube(g,-.65,.55,-2.06,.35,.16,.06,mat(0xe9e1c7));
+    cube(g,.65,.55,-2.06,.35,.16,.06,mat(0xe9e1c7));
+  }else{
+    const w1=cyl(g,0,.68,-.9,.28,.28,1.1,mat(0x202326),12); w1.rotation.x=Math.PI/2;
+    const w2=cyl(g,0,.68,1,.28,.28,1.1,mat(0x202326),12); w2.rotation.x=Math.PI/2;
+    cube(g,0,1.15,-.15,.45,.7,.65,mat(0x26292a));
+    cube(g,0,1.6,-.15,.25,.22,.3,M.glass);
+  }
+  g.userData={type,name:type==='sports'?'跑车':type==='SUV'?'SUV':'摩托车',speed:0,occupied:false,hp:100};
+  return g;
+}
+const cars=[
+  makeCar(-7,4,0xb53e32,'sports'),
+  makeCar(10,12,0x354e60,'SUV'),
+  makeCar(39,5,0x292b2e,'bike')
+];
+
+/* ============ NPC ============ */
+const npcs=[];
+function npc(x,z,kind='civilian'){
+  const g=new THREE.Group();scene.add(g);g.position.set(x,0,z);
+  const shirt=kind==='clerk'?mat(0xd0a14e):mat(0x547b83);
+  cyl(g,0,1.45,0,.22,.22,.42,M.skin,10);
+  cube(g,0,1.1,0,.55,.7,.32,shirt);
+  cube(g,-.13,.48,0,.2,.65,.22,M.dark);
+  cube(g,.13,.48,0,.2,.65,.22,M.dark);
+  g.userData={kind,alive:true,hp:2};
+  npcs.push(g);return g;
+}
+npc(-16,-16,'clerk');npc(22,-17,'clerk');npc(21,18,'clerk');npc(3,4);npc(-42,5);
+
+/* ============ 警察 ============ */
+const cops=[];
+function spawnCop(){
+  const c=new THREE.Group();scene.add(c);
+  cube(c,0,1.1,0,.65,.8,.4,M.police);
+  cyl(c,0,1.75,0,.23,.23,.35,M.skin,10);
+  cube(c,0,1.98,0,.52,.14,.5,mat(0x17202c));
+  cube(c,-.18,.5,0,.2,.6,.22,M.dark);
+  cube(c,.18,.5,0,.2,.6,.22,M.dark);
+  c.userData={speed:0,hp:3,fireCd:1.2+Math.random()};
+  const light=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),new THREE.MeshBasicMaterial({color:0xff3344}));
+  light.position.set(0,2.2,0); c.add(light); c.userData.light=light;
+  cops.push(c);return c;
+}
+
+/* ============ 状态 ============ */
+let wanted=0, cash=250, toastTimer=0, dialogOpen=false, insideCar=null;
+let yaw=0, pitch=.22, locked=false;
+let shake=0;
+let mission=null;
+let autoFire=false;
+const keys={};
+const $=id=>document.getElementById(id);
+
+function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;toastTimer=2.4}
+function updateHud(){
+  $('cash').textContent=cash;
+  $('stars').textContent='★'.repeat(wanted)+'☆'.repeat(5-wanted);
+  $('vehicle').textContent=insideCar?insideCar.userData.name:'步行';
+  $('weapon').textContent=weapons[weapon].name;
+  $('ammo').textContent=ammo[weapon]+'/'+weapons[weapon].mag;
+}
+function dialog(text,actionLabel='继续',action=()=>{}){
+  dialogOpen=true;$('dialogText').textContent=text;$('dialog').style.display='block';
+  $('dialogAction').textContent=actionLabel;
+  $('dialogAction').onclick=()=>{action();closeDialog()};
+  $('dialogClose').onclick=closeDialog;
+}
+function closeDialog(){dialogOpen=false;$('dialog').style.display='none';$('dialogRob').style.display='none'}
+
+/* ============ 键盘输入 ============ */
+addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(e.code==='Escape')document.exitPointerLock?.();
+  if(e.code==='Digit1'||e.code==='Digit2'||e.code==='Digit3'){
+    weapon=Number(e.code.slice(-1))-1; setGunPose(!insideCar); updateHud();
+  }
+  if(e.code==='KeyR') reload();
+  if(e.code==='KeyE'&&!dialogOpen) interact();
+});
+addEventListener('keyup',e=>keys[e.code]=false);
+
+renderer.domElement.addEventListener('click',()=>{
+  if($('start').style.display!=='none')return;
+  if(!dialogOpen)renderer.domElement.requestPointerLock?.();
+});
+document.addEventListener('pointerlockchange',()=>locked=document.pointerLockElement===renderer.domElement);
+document.addEventListener('mousemove',e=>{
+  if(locked){yaw-=e.movementX*.0025;pitch=THREE.MathUtils.clamp(pitch+e.movementY*.0015,-.15,.8)}
+});
+$('play').onclick=()=>{
+  $('start').style.display='none';
+  if(!('ontouchstart' in window))renderer.domElement.requestPointerLock?.();
+  $('touch').style.display='block';
+  toast('欢迎来到 Mini City');startMission('delivery');
+};
+
+/* ============ 触屏输入 ============ */
+const stick=$('stick'), knob=$('stickKnob');
+let stickId=null, stickCX=0, stickCY=0, stickVX=0, stickVY=0;
+let lookId=null, lookLast=null;
+
+function stickStart(e){
+  const t=e.changedTouches[0];
+  stickId=t.identifier;
+  const r=stick.getBoundingClientRect();
+  stickCX=r.left+r.width/2; stickCY=r.top+r.height/2;
+  stickMove(e);
+}
+function stickMove(e){
+  for(const t of e.changedTouches){
+    if(t.identifier!==stickId)continue;
+    let dx=t.clientX-stickCX, dy=t.clientY-stickCY;
+    const max=48, len=Math.hypot(dx,dy)||1;
+    if(len>max){dx=dx/len*max;dy=dy/len*max}
+    knob.style.transform=`translate(${dx}px,${dy}px)`;
+    stickVX=dx/max; stickVY=dy/max;
+    keys.KeyW=stickVY<-0.25;
+    keys.KeyS=stickVY>0.25;
+    keys.KeyA=stickVX<-0.25;
+    keys.KeyD=stickVX>0.25;
+  }
+}
+function stickEnd(e){
+  for(const t of e.changedTouches){
+    if(t.identifier===stickId){
+      stickId=null; stickVX=0; stickVY=0;
+      knob.style.transform='translate(0,0)';
+      keys.KeyW=keys.KeyA=keys.KeyS=keys.KeyD=false;
+    }
+  }
+}
+stick.addEventListener('touchstart',e=>{e.preventDefault();stickStart(e)},{passive:false});
+stick.addEventListener('touchmove',e=>{e.preventDefault();stickMove(e)},{passive:false});
+stick.addEventListener('touchend',e=>{e.preventDefault();stickEnd(e)},{passive:false});
+stick.addEventListener('touchcancel',e=>{e.preventDefault();stickEnd(e)},{passive:false});
+
+// 右半屏拖动转视角
+renderer.domElement.addEventListener('touchstart',e=>{
+  for(const t of e.changedTouches){
+    if(t.clientX>innerWidth*0.45 && lookId===null && stickId===null){
+      lookId=t.identifier; lookLast={x:t.clientX,y:t.clientY};
+    }
+  }
+},{passive:true});
+renderer.domElement.addEventListener('touchmove',e=>{
+  for(const t of e.changedTouches){
+    if(t.identifier===lookId&&lookLast){
+      yaw-=(t.clientX-lookLast.x)*0.005;
+      pitch=THREE.MathUtils.clamp(pitch+(t.clientY-lookLast.y)*0.003,-.15,.8);
+      lookLast={x:t.clientX,y:t.clientY};
+    }
+  }
+},{passive:true});
+renderer.domElement.addEventListener('touchend',e=>{
+  for(const t of e.changedTouches) if(t.identifier===lookId){lookId=null;lookLast=null}
+});
+
+// 按钮
+function bindHold(id,on,off){
+  const el=$(id);
+  el.addEventListener('touchstart',e=>{e.preventDefault();on()},{passive:false});
+  el.addEventListener('touchend',e=>{e.preventDefault();off&&off()},{passive:false});
+  el.addEventListener('touchcancel',e=>{e.preventDefault();off&&off()},{passive:false});
+}
+bindHold('bFire',()=>{autoFire=true;shoot()},()=>autoFire=false);
+bindHold('bRun',()=>keys.ShiftLeft=true,()=>keys.ShiftLeft=false);
+$('bInteract').addEventListener('touchstart',e=>{e.preventDefault();if(!dialogOpen)interact()},{passive:false});
+$('bReload').addEventListener('touchstart',e=>{e.preventDefault();reload()},{passive:false});
+$('bWeapon').addEventListener('touchstart',e=>{
+  e.preventDefault();
+  weapon=(weapon+1)%weapons.length; setGunPose(!insideCar); updateHud();
+},{passive:false});
+bindHold('bBrake',()=>keys.Space=true,()=>keys.Space=false);
+
+/* ============ 互动 ============ */
+function nearest(){
+  let best=null,dist=4.2;
+  const targets=[...cars.map(o=>({o,type:'car'})),...npcs.filter(n=>n.userData.alive).map(o=>({o,type:'npc'}))];
+  for(const t of targets){
+    const d=player.position.distanceTo(t.o.position);
+    if(d<dist){dist=d;best=t}
+  }
+  return best;
+}
+function interact(){
+  const t=nearest();
+  if(insideCar){
+    insideCar.userData.occupied=false; insideCar=null;
+    player.visible=true; setGunPose(true);
+    player.position.copy(insideCar?insideCar.position:player.position);
+    player.position.x+=1.6;
+    toast('你下车了');updateHud();return;
+  }
+  if(t?.type==='car'){
+    insideCar=t.o; insideCar.userData.occupied=true;
+    player.visible=false; setGunPose(false);
+    toast('已上车：'+insideCar.userData.name);updateHud();return;
+  }
+  if(t?.type==='npc'){
+    if(t.o.userData.kind==='clerk'){
+      dialog('店员：欢迎光临。今天想买点什么，还是只是看看？','买点东西',()=>{
+        if(cash>=15){cash-=15;toast('买到了补给 -$15')}else toast('现金不够')
+      });
+      $('dialogRob').style.display='inline-block';
+      $('dialogRob').onclick=()=>{rob();closeDialog()};
+    }else dialog('路人：这地方最近不太平，听说警察一直在巡逻。');
+    return;
+  }
+  const dists=[
+    ['PUMP & MART',new THREE.Vector3(-25,0,-25)],
+    ['MILLER DINER',new THREE.Vector3(27,0,-25)],
+    ['WASH BAY',new THREE.Vector3(27,0,27)]
+  ];
+  for(const [name,pos] of dists){
+    if(player.position.distanceTo(pos)<13){
+      if(name==='WASH BAY'&&insideCar){toast('车辆清洗完成！+$20');cash+=20;updateHud();return}
+      dialog(name==='PUMP & MART'?'便利店：需要什么？你也可以尝试抢劫收银台。'
+        :name==='MILLER DINER'?'餐馆老板：坐下歇会儿吧。今日特餐只要 $20。'
+        :'洗车店：把车开进洗车区吧。');
+      if(name==='PUMP & MART'){
+        $('dialogRob').style.display='inline-block';
+        $('dialogRob').onclick=()=>{rob();closeDialog()};
+      }
+      return;
+    }
+  }
+  toast('附近没有可互动目标');
+}
+
+/* ============ 射击 ============ */
+function reload(){
+  if(insideCar)return;
+  ammo[weapon]=weapons[weapon].mag;
+  toast('换弹完成'); updateHud();
+}
+function muzzleFlash(){
+  const light=new THREE.PointLight(0xffcc66,3,8);
+  const p=new THREE.Vector3(); gun.getWorldPosition(p);
+  light.position.copy(p); scene.add(light);
+  setTimeout(()=>scene.remove(light),50);
+}
+function shoot(){
+  if(insideCar||dialogOpen)return;
+  const now=performance.now()/1000;
+  if(now-lastShot<weapons[weapon].rate)return;
+  if(ammo[weapon]<=0){toast('没子弹了，点换弹');return}
+  lastShot=now; ammo[weapon]--; updateHud();
+
+  armR.shoulder.rotation.x+=0.12;
+  setTimeout(()=>{armR.shoulder.rotation.x-=0.12},60);
+  shake=Math.min(shake+0.12,0.5);
+  muzzleFlash();
+
+  const origin=player.position.clone().add(new THREE.Vector3(0,1.5,0));
+  const dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));dir.y=-pitch*.35;dir.normalize();
+  const ray=new THREE.Raycaster(origin,dir,0,weapons[weapon].range);
+
+  const npcMeshes=npcs.filter(n=>n.userData.alive).flatMap(n=>n.children);
+  const copMeshes=cops.filter(c=>c.userData.hp>0).flatMap(c=>c.children);
+  const hits=ray.intersectObjects([...npcMeshes,...copMeshes],false);
+
+  const end=origin.clone().add(dir.clone().multiplyScalar(weapons[weapon].range));
+  const geo=new THREE.BufferGeometry().setFromPoints([origin,end]);
+  const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xffd27a,transparent:true,opacity:.8}));
+  scene.add(line);setTimeout(()=>{scene.remove(line);geo.dispose()},70);
+
+  if(hits.length){
+    const obj=hits[0].object;
+    const npcOwner=npcs.find(n=>n.children.includes(obj));
+    const copOwner=cops.find(c=>c.children.includes(obj));
+    if(npcOwner){
+      npcOwner.userData.hp-=weapons[weapon].damage;
+      if(npcOwner.userData.hp<=0){npcOwner.userData.alive=false;npcOwner.visible=false;toast('目标倒下');wanted=Math.min(5,wanted+2);updateHud();}
+      else toast('命中');
+    }else if(copOwner){
+      copOwner.userData.hp-=weapons[weapon].damage;
+      if(copOwner.userData.hp<=0){scene.remove(copOwner);copOwner.userData.dead=true;toast('击倒警察');wanted=Math.min(5,wanted+1);updateHud();}
+      else toast('击中警察');
+    }
+  }
+}
+addEventListener('mousedown',e=>{
+  if(e.button===0&&locked){shoot();autoFire=weapons[weapon].auto}
+});
+addEventListener('mouseup',()=>autoFire=false);
+
+function rob(){
+  if(wanted<1){wanted=2;cash+=180;toast('抢劫成功：+$180');updateHud()}
+  else toast('警察已经盯上你了！')
+}
+
+/* ============ 任务 ============ */
+function startMission(type){
+  if(type==='delivery'){
+    mission={type:'delivery',target:new THREE.Vector3(-42,0,-40),reward:120,label:'送货：前往西侧仓库'};
+    $('mission').style.display='block';$('mission').textContent=mission.label;
+  }
+}
+function updateMission(){
+  if(!mission)return;
+  if(mission.type==='delivery'){
+    if(player.position.distanceTo(mission.target)<4){
+      cash+=mission.reward;updateHud();
+      toast('送货完成 +$'+mission.reward);
+      mission=null;$('mission').style.display='none';
+      startMission('delivery');
+    }
+  }
+}
+
+/* ============ 小地图 ============ */
+const mmc=$('mmc'), mctx=mmc.getContext('2d');
+function drawMinimap(){
+  const W=mmc.width,H=mmc.height;
+  mctx.clearRect(0,0,W,H);
+  mctx.save();
+  mctx.beginPath();mctx.arc(W/2,H/2,W/2,0,Math.PI*2);mctx.clip();
+  mctx.fillStyle='#0b1318';mctx.fillRect(0,0,W,H);
+  const scale=0.9;
+  const cx=player.position.x, cz=player.position.z;
+  const toMap=(x,z)=>[W/2+(x-cx)*scale, H/2+(z-cz)*scale];
+  mctx.strokeStyle='#2f3b42';mctx.lineWidth=8;
+  let [x1,y1]=toMap(-75,0),[x2,y2]=toMap(75,0);
+  mctx.beginPath();mctx.moveTo(x1,y1);mctx.lineTo(x2,y2);mctx.stroke();
+  [x1,y1]=toMap(0,-75);[x2,y2]=toMap(0,75);
+  mctx.beginPath();mctx.moveTo(x1,y1);mctx.lineTo(x2,y2);mctx.stroke();
+  mctx.fillStyle='#4a5a63';
+  for(const c of colliders){
+    if(c.w<2||c.d<2)continue;
+    const [mx,my]=toMap(c.x,c.z);
+    mctx.fillRect(mx-c.w*scale/2,my-c.d*scale/2,c.w*scale,c.d*scale);
+  }
+  for(const c of cars){const [mx,my]=toMap(c.position.x,c.position.z);mctx.fillStyle='#d5a34a';mctx.fillRect(mx-2,my-2,4,4)}
+  for(const n of npcs){if(!n.userData.alive)continue;const [mx,my]=toMap(n.position.x,n.position.z);mctx.fillStyle='#7fd18b';mctx.fillRect(mx-1.5,my-1.5,3,3)}
+  for(const c of cops){if(c.userData.dead)continue;const [mx,my]=toMap(c.position.x,c.position.z);mctx.fillStyle='#ff4d5e';mctx.fillRect(mx-2,my-2,4,4)}
+  if(mission){const [mx,my]=toMap(mission.target.x,mission.target.z);mctx.fillStyle='#ffd257';mctx.beginPath();mctx.arc(mx,my,4,0,Math.PI*2);mctx.fill()}
+  mctx.fillStyle='#ffffff';mctx.beginPath();mctx.arc(W/2,H/2,3.2,0,Math.PI*2);mctx.fill();
+  mctx.restore();
+}
+
+/* ============ 音效 ============ */
+let actx=null;
+function beep(freq=440,dur=.08,type='square',gain=.05){
+  try{
+    if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(),g=actx.createGain();
+    o.type=type;o.frequency.value=freq;g.gain.value=gain;
+    o.connect(g);g.connect(actx.destination);
+    const t=actx.currentTime;o.start(t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);o.stop(t+dur);
+  }catch(e){}
+}
+
+/* ============ 碰撞 ============ */
+function resolveCollisions(pos,radius=0.45){
+  for(const c of colliders){
+    const halfW=c.w/2+radius, halfD=c.d/2+radius;
+    const dx=pos.x-c.x, dz=pos.z-c.z;
+    if(Math.abs(dx)<halfW && Math.abs(dz)<halfD){
+      const ox=halfW-Math.abs(dx), oz=halfD-Math.abs(dz);
+      if(ox<oz) pos.x=c.x+Math.sign(dx||1)*halfW;
+      else pos.z=c.z+Math.sign(dz||1)*halfD;
+    }
+  }
+}
+
+/* ============ 主循环 ============ */
+let last=performance.now();
+function animate(now){
+  requestAnimationFrame(animate);
+  const dt=Math.min((now-last)/1000,.04);last=now;
+
+  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').style.opacity=0}
+  if(autoFire&&!insideCar&&!dialogOpen) shoot();
+
+  let moving=false;
+
+  if(!dialogOpen){
+    if(insideCar){
+      let v=insideCar.userData.speed;
+      const accel=insideCar.userData.type==='sports'?16:12;
+      if(keys.KeyW||keys.ArrowUp)v+=dt*accel;
+      if(keys.KeyS||keys.ArrowDown)v-=dt*accel*0.9;
+      if(keys.Space)v*=Math.pow(.02,dt);
+      v*=Math.pow(.94,dt*60);
+      v=THREE.MathUtils.clamp(v,-10,insideCar.userData.type==='sports'?30:22);
+      insideCar.userData.speed=v;
+      const steer=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
+      if(Math.abs(v)>0.3) insideCar.rotation.y+=dt*steer*(v>=0?1:-1)*1.6*Math.min(1,Math.abs(v)/6);
+      insideCar.position.x-=Math.sin(insideCar.rotation.y)*v*dt;
+      insideCar.position.z-=Math.cos(insideCar.rotation.y)*v*dt;
+      insideCar.position.x=THREE.MathUtils.clamp(insideCar.position.x,-72,72);
+      insideCar.position.z=THREE.MathUtils.clamp(insideCar.position.z,-72,72);
+      resolveCollisions(insideCar.position,1.6);
+      player.position.copy(insideCar.position);
+    }else{
+      let forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
+      let side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+      const speed=keys.ShiftLeft||keys.ShiftRight?9:5.3;
+      if(forward||side){
+        moving=true;const a=yaw;
+        player.position.x+=(-Math.sin(a)*forward+Math.cos(a)*side)*speed*dt;
+        player.position.z+=(-Math.cos(a)*forward-Math.sin(a)*side)*speed*dt;
+        player.rotation.y=yaw;
+        resolveCollisions(player.position,0.5);
+        const t=now*.012;
+        const amp=(keys.ShiftLeft||keys.ShiftRight)?0.85:0.55;
+        legL.hip.rotation.x= Math.sin(t)*amp;
+        legR.hip.rotation.x=-Math.sin(t)*amp;
+        legL.knee.rotation.x=Math.max(0,-Math.sin(t))*amp*1.2;
+        legR.knee.rotation.x=Math.max(0, Math.sin(t))*amp*1.2;
+        if(!gun.visible){
+          armL.shoulder.rotation.x=-Math.sin(t)*amp*0.7;
+          armR.shoulder.rotation.x= Math.sin(t)*amp*0.7;
+        }
+        ponySegs.forEach((s,i)=>{s.rotation.x=Math.sin(t*1.3+i*.6)*.08*(i+1)});
+      }else{
+        legL.hip.rotation.x*=0.85; legR.hip.rotation.x*=0.85;
+        legL.knee.rotation.x*=0.85; legR.knee.rotation.x*=0.85;
+      }
+      player.position.x=THREE.MathUtils.clamp(player.position.x,-72,72);
+      player.position.z=THREE.MathUtils.clamp(player.position.z,-72,72);
+    }
+  }
+
+  const target=insideCar?insideCar.position:player.position;
+  const camDist=insideCar?9:6.5;
+  const desired=new THREE.Vector3(
+    target.x+Math.sin(yaw)*camDist,
+    target.y+(insideCar?4.2:3.2)+pitch*3,
+    target.z+Math.cos(yaw)*camDist
+  );
+  camera.position.lerp(desired,.12);
+  if(shake>0){
+    camera.position.x+=(Math.random()-.5)*shake;
+    camera.position.y+=(Math.random()-.5)*shake;
+    shake*=0.88;
+  }
+  camera.lookAt(target.x,target.y+(insideCar?1.2:1.55),target.z);
+
+  if(wanted>0){
+    if(cops.filter(c=>!c.userData.dead).length<wanted) spawnCop();
+    for(const c of cops){
+      if(c.userData.dead)continue;
+      const dx=target.x-c.position.x, dz=target.z-c.position.z, dist=Math.hypot(dx,dz);
+      if(dist>3){
+        c.position.x+=dx/dist*dt*(2.4+wanted*.45);
+        c.position.z+=dz/dist*dt*(2.4+wanted*.45);
+        c.rotation.y=Math.atan2(-dx,-dz);
+      }
+      if(c.userData.light) c.userData.light.material.color.setHex(Math.sin(now*.01)>0?0xff3344:0x3344ff);
+      c.userData.fireCd-=dt;
+      if(dist<18 && dist>2 && c.userData.fireCd<=0){
+        c.userData.fireCd=1.2+Math.random()*1.3;
+        beep(180,.06,'sawtooth',.04);
+        if(Math.random()<0.35){
+          cash=Math.max(0,cash-8);updateHud();
+          shake=Math.min(shake+0.25,0.6);
+          toast('你中弹了！-$8');
+        }
+        const from=c.position.clone().add(new THREE.Vector3(0,1.6,0));
+        const to=target.clone().add(new THREE.Vector3(0,1.2,0));
+        const geo=new THREE.BufferGeometry().setFromPoints([from,to]);
+        const ln=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xff6655,transparent:true,opacity:.7}));
+        scene.add(ln);setTimeout(()=>{scene.remove(ln);geo.dispose()},80);
+      }
+      if(dist<1.8){
+        cash=Math.max(0,cash-1);
+        if(Math.random()<.012){wanted=Math.max(0,wanted-1);toast('警察抓住了你，通缉等级下降');updateHud()}
+      }
+    }
+  }else{
+    for(const c of cops) scene.remove(c);
+    cops.length=0;
+  }
+
+  updateMission();
+  drawMinimap();
+
+  const n=nearest();
+  const nearShop=target.distanceTo(new THREE.Vector3(-25,0,-25))<13||
+    target.distanceTo(new THREE.Vector3(27,0,-25))<13||
+    target.distanceTo(new THREE.Vector3(27,0,27))<13;
+  $('prompt').style.display=(n||nearShop)?'block':'none';
+  $('prompt').textContent=insideCar?'点 E 下车':n?(n.type==='car'?'点 E 驾驶 '+n.o.userData.name:'点 E 对话'):'点 E 互动';
+  $('crosshair').style.display=(!insideCar&&(locked||'ontouchstart' in window))?'block':'none';
+  $('bBrake').style.display=insideCar?'flex':'none';
+
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+updateHud();
+</script>
+</body></html>
